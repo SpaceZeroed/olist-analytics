@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Olist · Когорты покупателей, доставка и отзывы</title>
+<meta name="description" content="Оборот, повторные покупки и связь задержек с оценками по 99 441 заказу Olist. Фильтры по месяцу, штату и категории.">
+<meta property="og:image" content="https://spacezeroed.github.io/olist-analytics/sla.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#182b41;font:14px/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1230px;margin:auto;padding:28px 4vw}header,nav,.filters,.line,.legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,.line{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:21px;letter-spacing:-.6px}h2{font-size:17px;letter-spacing:-.3px}p,small,footer,label{color:#576b81;font-size:13px}p{margin-top:5px}
+strong{font-size:25px;display:block;margin:4px 0;letter-spacing:-.65px}button,select{cursor:pointer;font:inherit;color:inherit;border:1px solid #dce2e9;background:white;border-radius:8px;padding:8px 11px;max-width:100%}button:hover,select:hover{border-color:#477ba1}
+nav{gap:4px}nav button{border:0;background:none;font-weight:bold}nav button[aria-pressed=true]{background:#182f4b;color:white}
+.filters{margin:21px 0;align-items:end;gap:12px}.filters select{display:block;color:#182b41;margin-top:3px;min-width:125px;width:100%;height:38px}#catLabel{flex:1;min-width:160px}.filters button{height:38px}
+.cards,.split{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.split{grid-template-columns:1fr 1.12fr}
+article,.card{background:white;border:1px solid #dfe5ec;border-radius:14px;padding:19px;min-width:0}
+article{margin-top:15px}.card{padding:14px 18px}.card:first-child{background:#123d4c;color:white;border-color:transparent}.card:first-child :is(small,p){color:#c3dfe2}
+footer{padding:16px 0}footer a{color:#15516a}.scroll{overflow:auto;margin-top:13px;max-height:374px}table{width:100%;border-spacing:0;font-size:13px;white-space:nowrap}td,th{text-align:right;padding:8px 9px;border-bottom:1px solid #edf1f5}th{position:sticky;top:0;background:#fff;color:#576b81;font-weight:normal}td:first-child,th:first-child{text-align:left}tbody tr:hover{background:#f3f7fa}
+#trend{display:flex;gap:5px;height:176px;margin-top:14px;align-items:end}
+.col{display:flex;flex-direction:column;align-items:center;justify-content:end;flex:1;height:100%;min-width:0;gap:5px}
+.bar{background:#448c96;border-radius:4px 4px 0 0;width:85%;max-width:95px}.col:hover .bar,.col:focus .bar{background:#15516a}.col span{font-size:11px;color:#51657b;white-space:nowrap;height:16px}.note{font-size:13px;color:#30586d;background:#edf5f6;padding:8px 11px;border-radius:7px;margin-top:10px}
+.track{height:16px;background:#f0f3f7;border-radius:4px;overflow:hidden}.track div{height:100%;background:#c35538;border-radius:4px}.slabar{margin:20px 0 5px}.slabar b{font-size:16px}.legend{gap:7px;font-size:12px;color:#576b81}.dot{display:inline-block;width:11px;height:11px;border-radius:2px;background:#448c96}.empty{padding:40px;text-align:center}.hint{margin-top:18px;border-top:1px solid #edf1f5;padding-top:12px}
+@media(max-width:940px){.cards{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}.filters{gap:8px}.filters select{min-width:96px}}
+@media(max-width:590px){main{padding:16px 12px}.cards{gap:8px}.card,article{padding:12px}strong{font-size:19px}nav{width:100%}nav button{width:49%;font-size:12px;padding:8px 5px}.filters{display:grid;grid-template-columns:1fr 1fr;margin:14px 0}.filters label,#catLabel{min-width:0}.filters button{grid-column:span 2;height:32px}.col span{font-size:10px}#trend{gap:2px}.card small,.card p{font-size:12px}}
+</style>
+<main>
+<header><h1>Olist <span style="color:#65949a">/</span> Бразилия</h1>
+<nav><button id="finance" aria-pressed="true">Выручка и когорты</button><button id="delivery" aria-pressed="false">SLA доставки и отзывы</button></nav></header>
+<div class="filters">
+<label>Покупка с<select id="start"></select></label><label>По месяц<select id="end"></select></label>
+<label id="catLabel">Категория<select id="category"></select></label>
+<label>Штат покупателя<select id="state"></select></label><button id="reset">Сбросить</button>
+</div>
+<section id="content">Загрузка данных…</section>
+<footer><a href="https://github.com/SpaceZeroed/olist-analytics">SQL и методика на GitHub</a> · <a href="https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce">Olist на Kaggle</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> · Расчёты по доставленным заказам, сентябрь 2016 — август 2018. Крайние месяцы могут быть неполными.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(n,d=0)=>n==null||!Number.isFinite(n)?'—':n.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(n,total)=>total?fmt(n*100/total,2)+'%':'—';
+const month=m=>String(m%12+1).padStart(2,'0')+'.'+Math.floor(m/12);
+const option=(v,name)=>'<option value="'+v+'">'+name+'</option>';
+const card=(title,val,sub)=>'<div class="card"><small>'+title+'</small><strong>'+val+'</strong><p>'+sub+'</p></div>';
+const table=(heads,body)=>'<div class="scroll"><table><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+const row=cells=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>';
+let labels,orders,min,max,sla=location.hash==="#sla",dim=3,after=false,ltv=false;
+async function init(){
+ const zipped=Uint8Array.from(atob('__DATA__'),c=>c.charCodeAt(0));
+ const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
+ [labels,orders]=await new Response(stream).json();
+ min=orders[0][0];max=orders[orders.length-1][0];
+ $('start').innerHTML=$('end').innerHTML=Array.from({length:max-min+1},(_,i)=>option(min+i,month(min+i))).join('');
+ for(const [id,index] of [['category',1],['state',0]]){
+   $(id).innerHTML=option(-1,'Все')+labels[index].map((s,i)=>[s,i]).sort(([a],[b])=>a.localeCompare(b)).map(([s,i])=>option(i,s.replaceAll('_',' '))).join('');
+ }
+ $('finance').onclick=()=>{location.hash='revenue'};
+ $('delivery').onclick=()=>{location.hash='sla'};
+ window.onhashchange=()=>{sla=location.hash==='#sla';render()};
+ for(const id of ['start','end','category','state'])$(id).onchange=()=>{
+   if(+$('start').value>+$('end').value)$(id==='start'?'end':'start').value=$(id).value;
+   render()
+ };
+ $('reset').onclick=()=>{$('start').value=min;$('end').value=max;$('category').value=$('state').value=-1;after=ltv=false;dim=3;render()};
+ $('reset').click();
+}
+function render(){
+ $('finance').setAttribute('aria-pressed',!sla);$('delivery').setAttribute('aria-pressed',sla);
+ const a=+$('start').value,b=+$('end').value,s=+$('state').value,c=+$('category').value;
+ const data=orders.filter(([m,state,cat])=>m>=a&&m<=b&&(s<0||state===s)&&(c<0||cat===c));
+ if(!data.length){$('content').innerHTML='<article class="empty">Нет заказов с такими параметрами. Измените период или сегмент.</article>';return}
+ if(sla) logistics(data);else finance(data,a,b);
+}
+function finance(data,a,b){
+ const trend=Array.from({length:b-a+1},()=>({sum:0,n:0})),buyers=new Set(),base=new Map(),groups=new Map();
+ let sum=0,repeats=0;
+ for(const [m,,,,,user,seq,cents] of data){
+   sum+=cents;buyers.add(user);trend[m-a].sum+=cents;trend[m-a].n++;
+   if(seq>1){repeats++;continue}
+   base.set(user,m);
+   if(!groups.has(m))groups.set(m,Array.from({length:max-m+1},()=>({users:new Set(),sum:0})));
+ }
+ for(const [m,,,,,user,,cents] of orders){
+   const first=base.get(user);if(first===undefined)continue;
+   const cell=groups.get(first)[m-first];cell.users.add(user);cell.sum+=cents;
+ }
+ const peak=Math.max(...trend.map(t=>t.sum)), peakIndex=trend.findIndex(t=>t.sum===peak);
+ const info=i=>month(a+i)+' · '+fmt(trend[i].sum/100,2)+' BRL · заказов '+fmt(trend[i].n);
+ const bars=trend.map((t,i)=>'<div class="col" tabindex="0" aria-label="'+info(i)+'"><div class="bar" style="height:'+(t.sum?Math.max(1,145*t.sum/peak):0)+'px"></div><span>'+(i%Math.ceil(trend.length/(innerWidth<600?5:12))?'':month(a+i).slice(0,3)+month(a+i).slice(-2))+'</span></div>').join('');
+ const ages=Array.from({length:max-a+1},(_,i)=>i);
+ const heat=[...groups].map(([m,cells])=>{
+   const n=cells[0].users.size;let total=0;
+   return '<tr><td>'+month(m)+'</td><td>'+fmt(n)+'</td>'+ages.map(i=>{
+     if(!cells[i])return '<td>·</td>';
+     total+=cells[i].sum;const count=cells[i].users.size,value=ltv?total/(100*n):count/n;
+     const color=ltv?Math.min(value/400,1):i===0?0:Math.min(value*100,1);
+     return '<td title="'+fmt(count)+' / '+fmt(n)+' покупателей" style="background:rgba(38,142,143,'+(color*.5)+')">'+(ltv?fmt(value,2):pct(count,n))+'</td>';
+   }).join('')+'</tr>';
+ }).join('');
+ $('content').innerHTML='<div class="cards">'+card('Оборот товаров · BRL',fmt(sum/100),'GMV без доставки')+card('Доставлено',fmt(data.length),'Покупателей '+fmt(buyers.size))+card('Средний чек · BRL',fmt(sum/100/data.length,2),'AOV по заказам')+card('Повторные заказы',pct(repeats,data.length),fmt(repeats)+' после первого')+'</div>'+
+ '<article><div class="line"><h2>Оборот по месяцам покупки</h2><span class="legend"><i class="dot"></i>GMV, BRL</span></div><div id="trend">'+bars+'</div><div class="note" id="detail">Пик за период · '+info(peakIndex)+'</div></article>'+
+ '<article><div class="line"><h2>Когорты первой покупки</h2><select aria-label="Метрика когорты" id="mode">'+option(0,'Retention, %')+option(1,'Накопленный LTV, BRL')+'</select></div><p>Фильтры определяют первую покупку. Далее учитываются все заказы до августа 2018. Точка означает, что месяц ещё не наблюдался.</p>'+
+ (heat?table(['Когорта','Клиенты',...ages.map(i=>'M'+i)],heat):'<p>В этом сегменте есть только повторные заказы.</p>')+'</article>';
+ $('mode').value=+ltv;$('mode').onchange=()=>{ltv=!!+$('mode').value;render()};
+ document.querySelectorAll('.col').forEach((el,i)=>el.onfocus=el.onmouseenter=()=>{$('detail').textContent=info(i)});
+}
+function logistics(data){
+ const groups=new Map(), buckets=['Вовремя','1–3 дня','4–7 дней','Больше 7 дней'].map(name=>({name,n:0,bad:0}));
+ let n=0,late=0,reviews=0,bad=0,lateBad=0;
+ for(const r of data){
+   const delay=r[8],rating=r[9];
+   if(delay===null)continue;
+   n++;late+=delay>0;
+   const key=labels[dim-1][r[dim]];
+   if(!groups.has(key))groups.set(key,{name:key,n:0,late:0,bad:0});
+   const g=groups.get(key);g.n++;g.late+=delay>0;
+   if(!rating)continue;
+   reviews++;bad+=rating===2;
+   if(rating===2&&delay>0){lateBad++;g.bad++}
+   if(after&&!r[10])continue;
+   const k=buckets[delay<=0?0:delay<=3?1:delay<=7?2:3];
+   k.n++;k.bad+=rating===2;
+ }
+ const bars=buckets.map((k,i)=>'<div class="slabar"><div class="line"><b>'+k.name+'</b><b>'+pct(k.bad,k.n)+'</b></div><div class="track"><div style="width:'+(k.n?100*k.bad/k.n:0)+'%;background:'+(i?'#c55739':'#448c96')+'"></div></div><p>'+fmt(k.bad)+' из '+fmt(k.n)+' оценок</p></div>').join('');
+ const sorted=[...groups.values()].sort((a,b)=>b.late-a.late||a.name.localeCompare(b.name));
+ let cumulative=0,cover=0;
+ const list=sorted.map(g=>{
+   if(cumulative<late*.8)cover++;
+   cumulative+=g.late;
+   return row([g.name.replaceAll('_',' '),fmt(g.late),pct(g.late,g.n),fmt(g.bad),pct(cumulative,late)])
+ }).join('');
+ const dims=['Штаты','Категории','Маршруты','Продавцы'];
+ $('content').innerHTML='<div class="cards">'+card('Заказы с датами SLA',fmt(n),'Исключено '+fmt(data.length-n))+card('Позже срока',pct(late,n),fmt(late)+' заказов')+card('Оценки 1–2 ★',pct(bad,reviews),fmt(bad)+' из '+fmt(reviews))+card('Негатив при задержке',pct(lateBad,bad),fmt(lateBad)+' из '+fmt(bad)+' низких оценок')+'</div>'+
+ '<div class="split"><article><div class="line"><h2>Доля оценок 1–2 ★</h2><select aria-label="Время отзыва" id="when">'+option(0,'Все отзывы')+option(1,'После получения')+'</select></div><p>По календарным дням опоздания</p>'+bars+
+ '<p class="hint">Покупатель мог ответить до получения. Переключатель меняет только этот график. Малые выборки дают нестабильные доли.</p></article>'+
+ '<article><div class="line"><h2>Где опаздывают заказы</h2><select aria-label="Разрез Парето" id="dimension">'+dims.map((s,i)=>option(i+1,s)).join('')+'</select></div><p>'+(dim===3?'Штат отправления → штат покупателя. ':'')+'Доля внутри сегмента и накопленный вклад во все задержки.</p>'+
+ (late?'<div class="note">80% задержек покрывают '+fmt(cover)+' из '+fmt(groups.size)+' сегментов</div>':'<div class="note">В этой выборке нет задержек.</div>')+
+ table(['Сегмент','Позже','Доля','Из них 1–2 ★','Вклад ∑'],list)+'</article></div>';
+ $('dimension').value=dim;$('dimension').onchange=()=>{dim=+$('dimension').value;render()};
+ $('when').value=+after;$('when').onchange=()=>{after=!!+$('when').value;render()};
+}
+init().catch(error=>{$('content').textContent='Ошибка чтения данных. Откройте страницу в современном браузере.';console.error(error)});
+</script></html>

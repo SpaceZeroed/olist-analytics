@@ -1,0 +1,9 @@
+data/
+.venv/
+.env
+__pycache__/
+.ruff_cache/
+exports/dashboard_*.csv
+exports/*.zip
+exports/olist.html
+resume.local.md
